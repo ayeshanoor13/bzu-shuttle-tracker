@@ -30,6 +30,7 @@ export async function syncRouteStatus(routeId, payload) {
     status: payload.status,
     currentStop: payload.currentStop,
     currentStopIndex: payload.currentStopIndex ?? 0,
+    direction: payload.direction || "outbound",
     lastUpdatedText: payload.lastUpdatedText || "",
     updatedBy: payload.updatedBy || "Student Check-in",
     updatedAt: Date.now()
@@ -104,6 +105,7 @@ const DEFAULT_SERVICES = [
     nextDestination: "Chungi No. 09",
     status: "IDLE",
     currentStopIndex: 0,
+    direction: "outbound",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Stand",
@@ -134,6 +136,7 @@ const DEFAULT_SERVICES = [
     nextDestination: "Chowk Kumharan Wala",
     status: "IDLE",
     currentStopIndex: 0,
+    direction: "outbound",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Stand",
@@ -164,6 +167,7 @@ const DEFAULT_SERVICES = [
     nextDestination: "Chowk Kumharan Wala",
     status: "IDLE",
     currentStopIndex: 0,
+    direction: "outbound",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Coaster Bay",
@@ -194,6 +198,7 @@ const DEFAULT_SERVICES = [
     nextDestination: "Selected City Route (1–28)",
     status: "IDLE",
     currentStopIndex: 0,
+    direction: "outbound",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Departure Bays",
@@ -222,7 +227,16 @@ let selectedId = state.services[0].id;
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.services)) {
+        parsed.services = parsed.services.map((svc) => ({
+          ...svc,
+          direction: svc.direction || "outbound"
+        }));
+        return parsed;
+      }
+    }
   } catch (err) {
     console.error("Failed to load saved state:", err);
   }
@@ -241,6 +255,44 @@ function nowLabel() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function updateDirectionForStop(svc, nextIndex) {
+  const lastIdx = svc.stops.length - 1;
+  if (nextIndex <= 0) {
+    svc.direction = "outbound";
+  } else if (nextIndex >= lastIdx) {
+    svc.direction = "inbound";
+  } else if (nextIndex < svc.currentStopIndex) {
+    svc.direction = "inbound";
+  } else if (nextIndex > svc.currentStopIndex) {
+    svc.direction = "outbound";
+  } else if (!svc.direction) {
+    svc.direction = "outbound";
+  }
+}
+
+function getNextDestination(svc) {
+  const lastIdx = svc.stops.length - 1;
+  const idx = svc.currentStopIndex ?? 0;
+  const dir = svc.direction || "outbound";
+
+  if (svc.id === "chungi-09") {
+    if (svc.status === "IDLE") return svc.nextDestination;
+    if (idx <= 0) return "Chungi No. 09";
+    if (idx >= lastIdx) return "New Campus";
+    return dir === "inbound" ? "New Campus" : "Chungi No. 09";
+  }
+
+  if (svc.id === "kumharan-shuttle" || svc.id === "kumharan-coaster") {
+    if (svc.status === "IDLE") return svc.nextDestination;
+    if (idx <= 0) return "Chowk Kumharan Wala";
+    if (idx >= lastIdx) return "New Campus";
+    return dir === "inbound" ? "New Campus" : "Chowk Kumharan Wala";
+  }
+
+  if (svc.status === "IDLE") return svc.nextDestination;
+  return svc.stops[idx + 1] || svc.nextDestination;
+}
+
 function pushServiceUpdate(svc, updatedBy) {
   saveState();
   renderAll();
@@ -249,6 +301,7 @@ function pushServiceUpdate(svc, updatedBy) {
     status: svc.status,
     currentStop: stopName,
     currentStopIndex: svc.currentStopIndex,
+    direction: svc.direction || "outbound",
     lastUpdatedText: svc.lastUpdatedText,
     updatedBy
   });
@@ -259,15 +312,21 @@ function applyRemoteRoutes(remoteState) {
   state.services.forEach((svc) => {
     const remote = remoteState[svc.id];
     if (!remote) return;
-    if (remote.status) {
+    if (remote.status && remote.status !== svc.status) {
       svc.status = remote.status;
       changed = true;
     }
     if (typeof remote.currentStopIndex === "number" && svc.stops[remote.currentStopIndex]) {
-      svc.currentStopIndex = remote.currentStopIndex;
+      if (remote.currentStopIndex !== svc.currentStopIndex) {
+        svc.currentStopIndex = remote.currentStopIndex;
+        changed = true;
+      }
+    }
+    if (remote.direction && remote.direction !== svc.direction) {
+      svc.direction = remote.direction;
       changed = true;
     }
-    if (remote.lastUpdatedText) {
+    if (remote.lastUpdatedText && remote.lastUpdatedText !== svc.lastUpdatedText) {
       svc.lastUpdatedText = remote.lastUpdatedText;
       changed = true;
     }
@@ -319,11 +378,10 @@ function renderHeroAndTimeline() {
   const currentStop = svc.stops[svc.currentStopIndex];
   if (svc.status === "IDLE") {
     document.getElementById("current-location-text").textContent = `Scheduled at ${svc.nextOrigin}`;
-    document.getElementById("next-stop-text").textContent = svc.nextDestination;
+    document.getElementById("next-stop-text").textContent = getNextDestination(svc);
   } else {
     document.getElementById("current-location-text").textContent = currentStop;
-    const nextStop = svc.stops[svc.currentStopIndex + 1] || svc.nextDestination;
-    document.getElementById("next-stop-text").textContent = nextStop;
+    document.getElementById("next-stop-text").textContent = getNextDestination(svc);
   }
 
   const timeline = document.getElementById("stops-timeline");
@@ -357,6 +415,7 @@ function renderHeroAndTimeline() {
     dBtn.textContent = `${idx + 1}. ${stop}`;
     dBtn.addEventListener("click", () => {
       if (svc.status === "IDLE") svc.status = "LIVE";
+      updateDirectionForStop(svc, idx);
       svc.currentStopIndex = idx;
       svc.lastUpdatedText = `${nowLabel()} (Driver Check-in)`;
       pushServiceUpdate(svc, "Driver / Monitor");
@@ -428,6 +487,7 @@ document.getElementById("crowd-form").addEventListener("submit", (e) => {
   const svc = getActiveService();
   const idx = Number(document.getElementById("crowd-stop-select").value);
   if (svc.status === "IDLE") svc.status = "LIVE";
+  updateDirectionForStop(svc, idx);
   svc.currentStopIndex = idx;
   svc.lastUpdatedText = `${nowLabel()} (Student Check-in)`;
   pushServiceUpdate(svc, "Student Check-in");
@@ -460,6 +520,7 @@ document.getElementById("btn-start-trip").addEventListener("click", () => {
   const svc = getActiveService();
   svc.status = "LIVE";
   svc.currentStopIndex = 0;
+  svc.direction = "outbound";
   svc.lastUpdatedText = `${nowLabel()} (Trip Started)`;
   pushServiceUpdate(svc, "Driver / Monitor");
 });
@@ -475,6 +536,7 @@ document.getElementById("btn-end-trip").addEventListener("click", () => {
   const svc = getActiveService();
   svc.status = "IDLE";
   svc.currentStopIndex = 0;
+  svc.direction = "outbound";
   svc.lastUpdatedText = `${nowLabel()} (Reset to Schedule)`;
   pushServiceUpdate(svc, "Driver / Monitor");
 });
