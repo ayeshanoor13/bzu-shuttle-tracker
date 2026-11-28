@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BZU Transport Live — Multan</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🚌</span>
+        <div>
+          <h1>BZU Transport Live</h1>
+          <p class="subtitle">Bahauddin Zakariya University, Multan • Schedule w.e.f. 24-08-2026</p>
+        </div>
+      </div>
+
+      <div class="mode-switch" role="tablist" aria-label="View Mode">
+        <button id="btn-student-mode" class="tab-btn active" role="tab" aria-selected="true">
+          Student View
+        </button>
+        <button id="btn-driver-mode" class="tab-btn" role="tab" aria-selected="false">
+          Driver / Monitor
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Service Category Selector -->
+    <section class="route-bar" aria-label="Select Transport Service">
+      <div id="service-pills" class="route-pills"></div>
+    </section>
+
+    <!-- Primary Live Status & Next Departure Card -->
+    <section class="card status-hero" aria-live="polite">
+      <div class="status-header">
+        <div>
+          <span id="status-badge" class="badge badge-live">Live Status</span>
+          <h2 id="service-title">New Campus ↔ Chungi No. 09</h2>
+          <p id="service-meta" class="muted">Monday to Friday • Official Transport Schedule</p>
+        </div>
+        <div class="next-box">
+          <span class="next-label">Next Departure &amp; Start</span>
+          <strong id="next-departure" class="next-time">09:30 AM</strong>
+          <span id="next-origin" class="next-origin">from New Campus</span>
+        </div>
+      </div>
+
+      <div class="live-summary">
+        <div class="summary-item">
+          <span class="label">Where is it now?</span>
+          <strong id="current-location-text">At New Campus Main Stand</strong>
+        </div>
+        <div class="summary-item">
+          <span class="label">Next Stop / Destination</span>
+          <strong id="next-stop-text">Chungi No. 09</strong>
+        </div>
+        <div class="summary-item">
+          <span class="label">Last Verified</span>
+          <strong id="last-updated-text">Schedule Active</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- STUDENT VIEW -->
+    <div id="student-panel">
+      <!-- Live Stop Check-in / Crowd Update -->
+      <section class="card">
+        <div class="section-head">
+          <h3>Live Corridor Checkpoints</h3>
+          <span class="pill-info">Mon–Fri</span>
+        </div>
+        <ol id="stops-timeline" class="timeline"></ol>
+
+        <form id="crowd-form" class="crowd-form">
+          <select id="crowd-stop-select" aria-label="Select checkpoint"></select>
+          <button type="submit" class="btn btn-primary">Confirm Shuttle Here</button>
+        </form>
+        <p id="crowd-feedback" class="feedback-msg" role="status"></p>
+      </section>
+
+      <!-- Schedule & City Routes Panel -->
+      <section id="timings-card" class="card">
+        <h3 id="schedule-heading">Departure Timings</h3>
+        <div id="schedule-content" class="schedule-grid"></div>
+      </section>
+
+      <section id="city-routes-card" class="card hidden">
+        <div class="section-head">
+          <h3>City Routes (1–28) — From New Campus</h3>
+          <span class="pill-info">06:15 AM, 01:45 PM – 04:15 PM</span>
+        </div>
+        <p class="muted">
+          Special note: Dars Chawan and Band Bosan routes are plied at 02:30 PM, and on Friday at 12:00 Noon and 04:15 PM. Shuttle Service BZU to Sahu Chowk runs 02:35 PM to 03:00 PM.
+        </p>
+        <input
+          type="search"
+          id="city-route-search"
+          class="search-input"
+          placeholder="Search route number or stop (e.g., Mumtazabad, Eid Gah, 14)..."
+          aria-label="Search city routes"
+        />
+        <div id="city-routes-list" class="city-grid"></div>
+      </section>
+    </div>
+
+    <!-- DRIVER / MONITOR VIEW -->
+    <div id="driver-panel" class="hidden">
+      <section id="driver-login-card" class="card driver-login">
+        <h3>Driver / Transport Monitor Access</h3>
+        <p class="muted">Enter demo PIN <strong>1234</strong> to update live shuttle location or delays.</p>
+        <form id="driver-login-form" class="inline-form">
+          <input
+            type="password"
+            id="driver-pin-input"
+            maxlength="4"
+            placeholder="Enter 4-digit PIN"
+            required
+          />
+          <button type="submit" class="btn btn-primary">Unlock Controls</button>
+        </form>
+        <p id="login-error" class="error-msg" role="alert"></p>
+      </section>
+
+      <section id="driver-controls-card" class="card hidden">
+        <div class="section-head">
+          <div>
+            <h3>Live Trip Controls</h3>
+            <p class="muted">Tap a checkpoint below to update student status in real time.</p>
+          </div>
+          <button id="btn-driver-logout" class="btn btn-outline btn-sm">Lock</button>
+        </div>
+
+        <div class="driver-actions-top">
+          <button id="btn-start-trip" class="btn btn-success">Start Trip</button>
+          <button id="btn-toggle-delay" class="btn btn-warning">Toggle +10m Delay</button>
+          <button id="btn-end-trip" class="btn btn-danger">Mark Not Started / Idle</button>
+        </div>
+
+        <div id="driver-stops-buttons" class="driver-stops-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>BZU Transport Live • Schedule w.e.f. 24-08-2026 (Monday to Friday)</p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

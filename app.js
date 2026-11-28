@@ -1,0 +1,389 @@
+const STORAGE_KEY = "bzu_shuttle_tracker_v1";
+const DRIVER_PIN = "1234";
+
+const CITY_ROUTES = [
+  "Peeran Gaib",
+  "Masoom Shah Road",
+  "Chowk Kumharan",
+  "Mumtazabad",
+  "Chungi No. 14",
+  "Shah Rukn-e-Alam",
+  "7UP",
+  "City Route",
+  "Eid Gah",
+  "Rangeel Pur",
+  "Wilayat Abad",
+  "Chowk Shaheedan",
+  "Chowk Naag Shah",
+  "Bilal Chowk",
+  "19-kassi",
+  "Makhdoom Rasheed",
+  "By Pass",
+  "Adda Laar",
+  "Sher Shah",
+  "Al-Quresh / Basti Khudadaad",
+  "Nadra Abad/Basti Khudadaad",
+  "Qasim Bela",
+  "Dars Chawan",
+  "Aelum Pur",
+  "IMS (Garden Town & By Pass)",
+  "Textile College",
+  "Kabir Wala City",
+  "Jahania City"
+];
+
+const DEFAULT_SERVICES = [
+  {
+    id: "chungi-09",
+    pill: "New Campus ↔ Chungi No. 09",
+    title: "Bus Schedule — New Campus ↔ Chungi No. 09",
+    meta: "Monday to Friday • Effective 24-08-2026",
+    nextDeparture: "09:30 AM",
+    nextOrigin: "New Campus",
+    nextDestination: "Chungi No. 09",
+    status: "IDLE",
+    currentStopIndex: 0,
+    lastUpdatedText: "Official timetable loaded",
+    stops: [
+      "New Campus Stand",
+      "BZU Gate / Bosan Corridor",
+      "Chungi No. 09 Terminal"
+    ],
+    slots: [
+      {
+        heading: "From New Campus",
+        morning: "06:30, 07:00, 07:30, 08:00, 08:30, 09:30, 09:55",
+        afternoon: "01:45, 04:00, 04:30, 05:30"
+      },
+      {
+        heading: "From Chungi No. 09",
+        morning: "07:00, 07:30, 08:00, 08:30, 09:00, 10:00, 10:30",
+        afternoon: "02:15, 04:30, 05:00, 06:00"
+      }
+    ],
+    showCityRoutes: false
+  },
+  {
+    id: "kumharan-shuttle",
+    pill: "Shuttle: Chowk Kumharan Wala",
+    title: "Shuttle Service — Chowk Kumharan Wala",
+    meta: "Monday to Friday • Note: BZU to Sahu Chowk runs 02:35 PM to 03:00 PM",
+    nextDeparture: "08:00 AM",
+    nextOrigin: "New Campus",
+    nextDestination: "Chowk Kumharan Wala",
+    status: "IDLE",
+    currentStopIndex: 0,
+    lastUpdatedText: "Official timetable loaded",
+    stops: [
+      "New Campus Stand",
+      "Mid-Route Checkpoint",
+      "Chowk Kumharan Wala"
+    ],
+    slots: [
+      {
+        heading: "From New Campus (Morning)",
+        morning: "08:00, 08:30, 09:55",
+        afternoon: "See Sahu Chowk note (02:35 PM – 03:00 PM)"
+      },
+      {
+        heading: "From Chowk Kumharan Wala (Morning)",
+        morning: "07:30, 08:00, 08:30, 09:00, 10:30",
+        afternoon: "Check Coaster afternoon timings"
+      }
+    ],
+    showCityRoutes: false
+  },
+  {
+    id: "kumharan-coaster",
+    pill: "Coaster: Chowk Kumharan Wala",
+    title: "Coaster Schedule — Chowk Kumharan Wala",
+    meta: "Monday to Friday • Note: BZU to Sahu Chowk runs 02:35 PM to 03:00 PM",
+    nextDeparture: "06:50 AM (Two Coaster)",
+    nextOrigin: "New Campus",
+    nextDestination: "Chowk Kumharan Wala",
+    status: "IDLE",
+    currentStopIndex: 0,
+    lastUpdatedText: "Official timetable loaded",
+    stops: [
+      "New Campus Coaster Bay",
+      "Route Checkpoint",
+      "Chowk Kumharan Wala"
+    ],
+    slots: [
+      {
+        heading: "From New Campus",
+        morning: "06:50 (Two Coaster)",
+        afternoon: "04:30, 05:30"
+      },
+      {
+        heading: "From Chowk Kumharan Wala",
+        morning: "07:30, 09:30",
+        afternoon: "05:00, 06:00"
+      }
+    ],
+    showCityRoutes: false
+  },
+  {
+    id: "city-routes",
+    pill: "City Routes (1–28)",
+    title: "City Routes (Sr. 1–28) — From New Campus",
+    meta: "Timings: 06:15 AM, 01:45 PM to 04:15 PM (Dars Chawan & Band Bosan: 02:30 PM; Fri: 12:00 Noon & 04:15 PM)",
+    nextDeparture: "01:45 PM",
+    nextOrigin: "New Campus",
+    nextDestination: "Selected City Route (1–28)",
+    status: "IDLE",
+    currentStopIndex: 0,
+    lastUpdatedText: "Official timetable loaded",
+    stops: [
+      "New Campus Departure Bays",
+      "City Corridor / Chowk",
+      "Designated City Stop"
+    ],
+    slots: [
+      {
+        heading: "Standard City Route Window",
+        morning: "06:15 AM",
+        afternoon: "01:45 PM to 04:15 PM"
+      },
+      {
+        heading: "Special / Friday & Sahu Chowk Notes",
+        morning: "Fri: Dars Chawan & Band Bosan at 12:00 Noon & 04:15 PM",
+        afternoon: "Dars Chawan & Band Bosan: 02:30 PM | Sahu Chowk: 02:35 PM–03:00 PM"
+      }
+    ],
+    showCityRoutes: true
+  }
+];
+
+let state = loadState();
+let selectedId = state.services[0].id;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (err) {
+    console.error("Failed to load saved state:", err);
+  }
+  return { services: structuredClone(DEFAULT_SERVICES) };
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function getActiveService() {
+  return state.services.find((s) => s.id === selectedId) || state.services[0];
+}
+
+function nowLabel() {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderPills() {
+  const wrap = document.getElementById("service-pills");
+  wrap.innerHTML = "";
+  state.services.forEach((svc) => {
+    const btn = document.createElement("button");
+    btn.className = `route-pill ${svc.id === selectedId ? "active" : ""}`;
+    btn.textContent = svc.pill;
+    btn.addEventListener("click", () => {
+      selectedId = svc.id;
+      document.getElementById("crowd-feedback").textContent = "";
+      renderAll();
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function renderHeroAndTimeline() {
+  const svc = getActiveService();
+  const badge = document.getElementById("status-badge");
+  badge.className = "badge";
+
+  if (svc.status === "LIVE") {
+    badge.classList.add("badge-live");
+    badge.textContent = "En Route • Live";
+  } else if (svc.status === "DELAYED") {
+    badge.classList.add("badge-delayed");
+    badge.textContent = "Delayed (+10m)";
+  } else {
+    badge.classList.add("badge-idle");
+    badge.textContent = "Schedule / Not Started";
+  }
+
+  document.getElementById("service-title").textContent = svc.title;
+  document.getElementById("service-meta").textContent = svc.meta;
+  document.getElementById("next-departure").textContent = svc.nextDeparture;
+  document.getElementById("next-origin").textContent = `from ${svc.nextOrigin}`;
+  document.getElementById("last-updated-text").textContent = svc.lastUpdatedText;
+
+  const currentStop = svc.stops[svc.currentStopIndex];
+  if (svc.status === "IDLE") {
+    document.getElementById("current-location-text").textContent = `Scheduled at ${svc.nextOrigin}`;
+    document.getElementById("next-stop-text").textContent = svc.nextDestination;
+  } else {
+    document.getElementById("current-location-text").textContent = currentStop;
+    const nextStop = svc.stops[svc.currentStopIndex + 1] || svc.nextDestination;
+    document.getElementById("next-stop-text").textContent = nextStop;
+  }
+
+  const timeline = document.getElementById("stops-timeline");
+  const select = document.getElementById("crowd-stop-select");
+  const driverGrid = document.getElementById("driver-stops-buttons");
+  timeline.innerHTML = "";
+  select.innerHTML = "";
+  driverGrid.innerHTML = "";
+
+  svc.stops.forEach((stop, idx) => {
+    const li = document.createElement("li");
+    li.className = `timeline-item ${svc.status !== "IDLE" && idx === svc.currentStopIndex ? "current" : ""}`;
+    li.innerHTML = `<span>${stop}</span>`;
+    if (svc.status !== "IDLE" && idx === svc.currentStopIndex) {
+      const tag = document.createElement("span");
+      tag.className = "tag-here";
+      tag.textContent = "Current";
+      li.appendChild(tag);
+    }
+    timeline.appendChild(li);
+
+    const opt = document.createElement("option");
+    opt.value = idx;
+    opt.textContent = stop;
+    if (idx === svc.currentStopIndex) opt.selected = true;
+    select.appendChild(opt);
+
+    const dBtn = document.createElement("button");
+    dBtn.type = "button";
+    dBtn.className = `stop-check-btn ${svc.status !== "IDLE" && idx === svc.currentStopIndex ? "active-stop" : ""}`;
+    dBtn.textContent = `${idx + 1}. ${stop}`;
+    dBtn.addEventListener("click", () => {
+      if (svc.status === "IDLE") svc.status = "LIVE";
+      svc.currentStopIndex = idx;
+      svc.lastUpdatedText = `${nowLabel()} (Driver Check-in)`;
+      saveState();
+      renderAll();
+    });
+    driverGrid.appendChild(dBtn);
+  });
+
+  const scheduleBox = document.getElementById("schedule-content");
+  scheduleBox.innerHTML = "";
+  svc.slots.forEach((slot) => {
+    const div = document.createElement("div");
+    div.className = "slot-box";
+    div.innerHTML = `
+      <h4>${slot.heading}</h4>
+      <p class="slot-row"><strong>Morning:</strong> ${slot.morning}</p>
+      <p class="slot-row"><strong>Afternoon / Notes:</strong> ${slot.afternoon}</p>
+    `;
+    scheduleBox.appendChild(div);
+  });
+
+  document.getElementById("city-routes-card").classList.toggle("hidden", !svc.showCityRoutes);
+  renderCityRoutes();
+}
+
+function renderCityRoutes() {
+  const query = document.getElementById("city-route-search").value.trim().toLowerCase();
+  const list = document.getElementById("city-routes-list");
+  list.innerHTML = "";
+
+  CITY_ROUTES.forEach((name, idx) => {
+    const num = idx + 1;
+    const match = !query || name.toLowerCase().includes(query) || String(num) === query;
+    if (!match) return;
+    const item = document.createElement("div");
+    item.className = "city-item";
+    item.textContent = `${num}. ${name}`;
+    list.appendChild(item);
+  });
+}
+
+function renderAll() {
+  renderPills();
+  renderHeroAndTimeline();
+}
+
+// Mode Tabs
+const btnStudent = document.getElementById("btn-student-mode");
+const btnDriver = document.getElementById("btn-driver-mode");
+const studentPanel = document.getElementById("student-panel");
+const driverPanel = document.getElementById("driver-panel");
+
+btnStudent.addEventListener("click", () => {
+  btnStudent.classList.add("active");
+  btnDriver.classList.remove("active");
+  studentPanel.classList.remove("hidden");
+  driverPanel.classList.add("hidden");
+});
+
+btnDriver.addEventListener("click", () => {
+  btnDriver.classList.add("active");
+  btnStudent.classList.remove("active");
+  driverPanel.classList.remove("hidden");
+  studentPanel.classList.add("hidden");
+});
+
+// Crowd Check-In
+document.getElementById("crowd-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const svc = getActiveService();
+  const idx = Number(document.getElementById("crowd-stop-select").value);
+  if (svc.status === "IDLE") svc.status = "LIVE";
+  svc.currentStopIndex = idx;
+  svc.lastUpdatedText = `${nowLabel()} (Student Check-in)`;
+  saveState();
+  renderAll();
+  document.getElementById("crowd-feedback").textContent = `Updated location to "${svc.stops[idx]}".`;
+});
+
+// City Route Filter
+document.getElementById("city-route-search").addEventListener("input", renderCityRoutes);
+
+// Driver PIN & Controls
+document.getElementById("driver-login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const pin = document.getElementById("driver-pin-input").value.trim();
+  if (pin === DRIVER_PIN) {
+    document.getElementById("driver-login-card").classList.add("hidden");
+    document.getElementById("driver-controls-card").classList.remove("hidden");
+    document.getElementById("login-error").textContent = "";
+    document.getElementById("driver-pin-input").value = "";
+  } else {
+    document.getElementById("login-error").textContent = "Invalid PIN. Use 1234 for demo access.";
+  }
+});
+
+document.getElementById("btn-driver-logout").addEventListener("click", () => {
+  document.getElementById("driver-controls-card").classList.add("hidden");
+  document.getElementById("driver-login-card").classList.remove("hidden");
+});
+
+document.getElementById("btn-start-trip").addEventListener("click", () => {
+  const svc = getActiveService();
+  svc.status = "LIVE";
+  svc.currentStopIndex = 0;
+  svc.lastUpdatedText = `${nowLabel()} (Trip Started)`;
+  saveState();
+  renderAll();
+});
+
+document.getElementById("btn-toggle-delay").addEventListener("click", () => {
+  const svc = getActiveService();
+  svc.status = svc.status === "DELAYED" ? "LIVE" : "DELAYED";
+  svc.lastUpdatedText = `${nowLabel()} (${svc.status === "DELAYED" ? "Delay Reported" : "On Time"})`;
+  saveState();
+  renderAll();
+});
+
+document.getElementById("btn-end-trip").addEventListener("click", () => {
+  const svc = getActiveService();
+  svc.status = "IDLE";
+  svc.currentStopIndex = 0;
+  svc.lastUpdatedText = `${nowLabel()} (Reset to Schedule)`;
+  saveState();
+  renderAll();
+});
+
+renderAll();
