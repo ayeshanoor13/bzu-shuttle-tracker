@@ -1,3 +1,64 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBO-qKYLjbSkzUGC1bLFIhqu6nmLr86cAI",
+  authDomain: "bzu-shuttle-tracker-d8a45.firebaseapp.com",
+  projectId: "bzu-shuttle-tracker-d8a45",
+  storageBucket: "bzu-shuttle-tracker-d8a45.firebasestorage.app",
+  messagingSenderId: "1078312766147",
+  appId: "1:1078312766147:web:db2a4e7674e4dca0deb076",
+  measurementId: "G-TJY5G71F6T"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const routesCol = collection(db, "routeStatuses");
+
+const LOCAL_CACHE_KEY = "bzu_transport_live_cache_v1";
+let liveRouteState = JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY) || "{}");
+
+export async function syncRouteStatus(routeId, payload) {
+  const updatedRecord = {
+    routeId,
+    status: payload.status,
+    currentStop: payload.currentStop,
+    currentStopIndex: payload.currentStopIndex ?? 0,
+    lastUpdatedText: payload.lastUpdatedText || "",
+    updatedBy: payload.updatedBy || "Student Check-in",
+    updatedAt: Date.now()
+  };
+
+  liveRouteState[routeId] = updatedRecord;
+  localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(liveRouteState));
+
+  try {
+    await setDoc(doc(routesCol, routeId), updatedRecord, { merge: true });
+  } catch (err) {
+    console.error("Failed to sync route status to Firestore:", err);
+  }
+}
+
+export function listenToLiveRoutes(onStateChange) {
+  return onSnapshot(routesCol, (snapshot) => {
+    const nextState = { ...liveRouteState };
+    snapshot.docChanges().forEach((change) => {
+      if (change.type === "added" || change.type === "modified") {
+        nextState[change.doc.id] = change.doc.data();
+      }
+    });
+    liveRouteState = nextState;
+    localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(liveRouteState));
+    onStateChange(liveRouteState);
+  });
+}
+
 const STORAGE_KEY = "bzu_shuttle_tracker_v1";
 const DRIVER_PIN = "1234";
 
@@ -180,6 +241,43 @@ function nowLabel() {
   return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+function pushServiceUpdate(svc, updatedBy) {
+  saveState();
+  renderAll();
+  const stopName = svc.stops[svc.currentStopIndex] || svc.nextOrigin;
+  syncRouteStatus(svc.id, {
+    status: svc.status,
+    currentStop: stopName,
+    currentStopIndex: svc.currentStopIndex,
+    lastUpdatedText: svc.lastUpdatedText,
+    updatedBy
+  });
+}
+
+function applyRemoteRoutes(remoteState) {
+  let changed = false;
+  state.services.forEach((svc) => {
+    const remote = remoteState[svc.id];
+    if (!remote) return;
+    if (remote.status) {
+      svc.status = remote.status;
+      changed = true;
+    }
+    if (typeof remote.currentStopIndex === "number" && svc.stops[remote.currentStopIndex]) {
+      svc.currentStopIndex = remote.currentStopIndex;
+      changed = true;
+    }
+    if (remote.lastUpdatedText) {
+      svc.lastUpdatedText = remote.lastUpdatedText;
+      changed = true;
+    }
+  });
+  if (changed) {
+    saveState();
+    renderAll();
+  }
+}
+
 function renderPills() {
   const wrap = document.getElementById("service-pills");
   wrap.innerHTML = "";
@@ -261,8 +359,7 @@ function renderHeroAndTimeline() {
       if (svc.status === "IDLE") svc.status = "LIVE";
       svc.currentStopIndex = idx;
       svc.lastUpdatedText = `${nowLabel()} (Driver Check-in)`;
-      saveState();
-      renderAll();
+      pushServiceUpdate(svc, "Driver / Monitor");
     });
     driverGrid.appendChild(dBtn);
   });
@@ -333,8 +430,7 @@ document.getElementById("crowd-form").addEventListener("submit", (e) => {
   if (svc.status === "IDLE") svc.status = "LIVE";
   svc.currentStopIndex = idx;
   svc.lastUpdatedText = `${nowLabel()} (Student Check-in)`;
-  saveState();
-  renderAll();
+  pushServiceUpdate(svc, "Student Check-in");
   document.getElementById("crowd-feedback").textContent = `Updated location to "${svc.stops[idx]}".`;
 });
 
@@ -365,16 +461,14 @@ document.getElementById("btn-start-trip").addEventListener("click", () => {
   svc.status = "LIVE";
   svc.currentStopIndex = 0;
   svc.lastUpdatedText = `${nowLabel()} (Trip Started)`;
-  saveState();
-  renderAll();
+  pushServiceUpdate(svc, "Driver / Monitor");
 });
 
 document.getElementById("btn-toggle-delay").addEventListener("click", () => {
   const svc = getActiveService();
   svc.status = svc.status === "DELAYED" ? "LIVE" : "DELAYED";
   svc.lastUpdatedText = `${nowLabel()} (${svc.status === "DELAYED" ? "Delay Reported" : "On Time"})`;
-  saveState();
-  renderAll();
+  pushServiceUpdate(svc, "Driver / Monitor");
 });
 
 document.getElementById("btn-end-trip").addEventListener("click", () => {
@@ -382,8 +476,9 @@ document.getElementById("btn-end-trip").addEventListener("click", () => {
   svc.status = "IDLE";
   svc.currentStopIndex = 0;
   svc.lastUpdatedText = `${nowLabel()} (Reset to Schedule)`;
-  saveState();
-  renderAll();
+  pushServiceUpdate(svc, "Driver / Monitor");
 });
 
+applyRemoteRoutes(liveRouteState);
 renderAll();
+listenToLiveRoutes(applyRemoteRoutes);
