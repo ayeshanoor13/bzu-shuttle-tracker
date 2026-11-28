@@ -31,6 +31,7 @@ export async function syncRouteStatus(routeId, payload) {
     currentStop: payload.currentStop,
     currentStopIndex: payload.currentStopIndex ?? 0,
     direction: payload.direction || "outbound",
+    selectedCityRoute: payload.selectedCityRoute || "",
     lastUpdatedText: payload.lastUpdatedText || "",
     updatedBy: payload.updatedBy || "Student Check-in",
     updatedAt: Date.now()
@@ -106,6 +107,7 @@ const DEFAULT_SERVICES = [
     status: "IDLE",
     currentStopIndex: 0,
     direction: "outbound",
+    selectedCityRoute: "",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Stand",
@@ -137,6 +139,7 @@ const DEFAULT_SERVICES = [
     status: "IDLE",
     currentStopIndex: 0,
     direction: "outbound",
+    selectedCityRoute: "",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Stand",
@@ -168,6 +171,7 @@ const DEFAULT_SERVICES = [
     status: "IDLE",
     currentStopIndex: 0,
     direction: "outbound",
+    selectedCityRoute: "",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Coaster Bay",
@@ -199,6 +203,7 @@ const DEFAULT_SERVICES = [
     status: "IDLE",
     currentStopIndex: 0,
     direction: "outbound",
+    selectedCityRoute: "",
     lastUpdatedText: "Official timetable loaded",
     stops: [
       "New Campus Departure Bays",
@@ -232,7 +237,8 @@ function loadState() {
       if (Array.isArray(parsed.services)) {
         parsed.services = parsed.services.map((svc) => ({
           ...svc,
-          direction: svc.direction || "outbound"
+          direction: svc.direction || "outbound",
+          selectedCityRoute: svc.selectedCityRoute || ""
         }));
         return parsed;
       }
@@ -289,6 +295,10 @@ function getNextDestination(svc) {
     return dir === "inbound" ? "New Campus" : "Chowk Kumharan Wala";
   }
 
+  if (svc.id === "city-routes") {
+    return svc.selectedCityRoute || svc.nextDestination;
+  }
+
   if (svc.status === "IDLE") return svc.nextDestination;
   return svc.stops[idx + 1] || svc.nextDestination;
 }
@@ -302,6 +312,7 @@ function pushServiceUpdate(svc, updatedBy) {
     currentStop: stopName,
     currentStopIndex: svc.currentStopIndex,
     direction: svc.direction || "outbound",
+    selectedCityRoute: svc.selectedCityRoute || "",
     lastUpdatedText: svc.lastUpdatedText,
     updatedBy
   });
@@ -324,6 +335,10 @@ function applyRemoteRoutes(remoteState) {
     }
     if (remote.direction && remote.direction !== svc.direction) {
       svc.direction = remote.direction;
+      changed = true;
+    }
+    if (typeof remote.selectedCityRoute === "string" && remote.selectedCityRoute !== svc.selectedCityRoute) {
+      svc.selectedCityRoute = remote.selectedCityRoute;
       changed = true;
     }
     if (remote.lastUpdatedText && remote.lastUpdatedText !== svc.lastUpdatedText) {
@@ -378,11 +393,10 @@ function renderHeroAndTimeline() {
   const currentStop = svc.stops[svc.currentStopIndex];
   if (svc.status === "IDLE") {
     document.getElementById("current-location-text").textContent = `Scheduled at ${svc.nextOrigin}`;
-    document.getElementById("next-stop-text").textContent = getNextDestination(svc);
   } else {
     document.getElementById("current-location-text").textContent = currentStop;
-    document.getElementById("next-stop-text").textContent = getNextDestination(svc);
   }
+  document.getElementById("next-stop-text").textContent = getNextDestination(svc);
 
   const timeline = document.getElementById("stops-timeline");
   const select = document.getElementById("crowd-stop-select");
@@ -441,17 +455,45 @@ function renderHeroAndTimeline() {
 }
 
 function renderCityRoutes() {
+  const svc = getActiveService();
   const query = document.getElementById("city-route-search").value.trim().toLowerCase();
   const list = document.getElementById("city-routes-list");
+  const select = document.getElementById("city-route-select");
   list.innerHTML = "";
+
+  if (select && select.options.length === 0) {
+    const defaultOpt = document.createElement("option");
+    defaultOpt.value = "";
+    defaultOpt.textContent = "Choose City Route (1–28)";
+    select.appendChild(defaultOpt);
+
+    CITY_ROUTES.forEach((name, idx) => {
+      const label = `${idx + 1}. ${name}`;
+      const opt = document.createElement("option");
+      opt.value = label;
+      opt.textContent = label;
+      select.appendChild(opt);
+    });
+  }
+
+  if (select) {
+    select.value = svc.selectedCityRoute || "";
+  }
 
   CITY_ROUTES.forEach((name, idx) => {
     const num = idx + 1;
+    const label = `${num}. ${name}`;
     const match = !query || name.toLowerCase().includes(query) || String(num) === query;
     if (!match) return;
     const item = document.createElement("div");
-    item.className = "city-item";
-    item.textContent = `${num}. ${name}`;
+    item.className = `city-item ${svc.selectedCityRoute === label ? "selected-city-route" : ""}`;
+    item.textContent = label;
+    item.style.cursor = "pointer";
+    item.addEventListener("click", () => {
+      svc.selectedCityRoute = label;
+      svc.lastUpdatedText = `${nowLabel()} (Route ${num} Selected)`;
+      pushServiceUpdate(svc, "Student Check-in");
+    });
     list.appendChild(item);
   });
 }
@@ -494,8 +536,18 @@ document.getElementById("crowd-form").addEventListener("submit", (e) => {
   document.getElementById("crowd-feedback").textContent = `Updated location to "${svc.stops[idx]}".`;
 });
 
-// City Route Filter
+// City Route Filter & Selection
 document.getElementById("city-route-search").addEventListener("input", renderCityRoutes);
+
+const cityRouteSelect = document.getElementById("city-route-select");
+if (cityRouteSelect) {
+  cityRouteSelect.addEventListener("change", (e) => {
+    const svc = getActiveService();
+    svc.selectedCityRoute = e.target.value;
+    svc.lastUpdatedText = `${nowLabel()} (Route Selected)`;
+    pushServiceUpdate(svc, "Student Check-in");
+  });
+}
 
 // Driver PIN & Controls
 document.getElementById("driver-login-form").addEventListener("submit", (e) => {
@@ -537,6 +589,7 @@ document.getElementById("btn-end-trip").addEventListener("click", () => {
   svc.status = "IDLE";
   svc.currentStopIndex = 0;
   svc.direction = "outbound";
+  svc.selectedCityRoute = "";
   svc.lastUpdatedText = `${nowLabel()} (Reset to Schedule)`;
   pushServiceUpdate(svc, "Driver / Monitor");
 });
